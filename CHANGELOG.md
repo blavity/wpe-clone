@@ -1,5 +1,14 @@
 # @wpengine/site-deploy
 
+## 2.0.0
+### Major Changes
+- Removed resync functionality
+- Removed cache clear functionality
+- Removed post-deploy script functionality
+- Removed REMOTE_PATH and SRC_PATH parameters
+- Added WP Migrate DB Pro integration with profile support
+- Added PROFILE_ID as a required parameter for database operations
+
 ## 1.0.5
 
 ### Patch Changes

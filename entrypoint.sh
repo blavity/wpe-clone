@@ -12,12 +12,10 @@ source "${SCRIPT_DIR}/utils/generate_path_excludes.sh"
 validate() {
   # mandatory params
   : WPE_SSHG_KEY_PRIVATE="${WPE_SSHG_KEY_PRIVATE:?'WPE_SSHG_KEY_PRIVATE variable missing from Repo or Workspace variables.'}"
+  : PROFILE_ID="${PROFILE_ID:?'PROFILE_ID variable missing from Repo or Workspace variables.'}"
   # optional params
-  : REMOTE_PATH="${REMOTE_PATH:=""}"
-  : SRC_PATH="${SRC_PATH:="."}"
   : FLAGS="${FLAGS:="-azvr --inplace --exclude='.*'"}"
   : PHP_LINT="${PHP_LINT:="FALSE"}"
-  : CACHE_CLEAR="${CACHE_CLEAR:="TRUE"}"
   : SCRIPT="${SCRIPT:=""}"
 }
 
@@ -44,12 +42,11 @@ setup_env() {
   print_deployment_info
 
   WPE_SSH_HOST="${WPE_ENV_NAME}.ssh.wpengine.net"
-  DIR_PATH="${REMOTE_PATH}"
 
   # Set up WPE user and path
   WPE_SSH_USER="${WPE_ENV_NAME}"@"${WPE_SSH_HOST}"
   WPE_FULL_HOST="${CICD_VENDOR}+$WPE_SSH_USER"
-  WPE_DESTINATION="${CICD_VENDOR}+${WPE_SSH_USER}:sites/${WPE_ENV_NAME}"/"${DIR_PATH}"
+  WPE_DESTINATION="${CICD_VENDOR}+${WPE_SSH_USER}:sites/${WPE_ENV_NAME}"
 }
 
 setup_ssh_dir() {
@@ -85,7 +82,7 @@ setup_ssh_dir() {
 check_lint() {
   if [ "${PHP_LINT^^}" == "TRUE" ]; then
       echo "Begin PHP Linting."
-      find "$SRC_PATH"/ -name "*.php" -type f -print0 | while IFS= read -r -d '' file; do
+      find . -name "*.php" -type f -print0 | while IFS= read -r -d '' file; do
           php -l "$file"
           status=$?
           if [[ $status -ne 0 ]]; then
@@ -98,59 +95,30 @@ check_lint() {
   fi
 }
 
-check_cache() {
-  if [ "${CACHE_CLEAR^^}" == "TRUE" ]; then
-      CACHE_CLEAR="&& wp --skip-plugins --skip-themes page-cache flush && wp --skip-plugins --skip-themes cdn-cache flush"
-    elif [ "${CACHE_CLEAR^^}" == "FALSE" ]; then
-        CACHE_CLEAR=""
-    else echo "CACHE_CLEAR value must be set as TRUE or FALSE only... Cache not cleared..."  && exit 1;
-  fi
-}
-
-sync_files() {
-  # Generate the excludes list before using the output with rsync
-  local exclude_from; exclude_from="$(generate_exclude_from)"
-
+establish_ssh_connection() {
   #create multiplex connection 
   ssh -nNf -v -i "${WPE_SSHG_KEY_PRIVATE_PATH}" -o StrictHostKeyChecking=no -o ControlMaster=yes -o ControlPath="$SSH_PATH/ctl/%C" "$WPE_FULL_HOST"
   echo "!!! MULTIPLEX SSH CONNECTION ESTABLISHED !!!"
+}
 
-  set -x
-  rsync --rsh="ssh -v -p 22 -i ${WPE_SSHG_KEY_PRIVATE_PATH} -o StrictHostKeyChecking=no -o 'ControlPath=$SSH_PATH/ctl/%C'" \
-        "${FLAGS_ARRAY[@]}" \
-        --exclude-from=<( { { set +x; } 2>/dev/null; echo "$exclude_from"; } ) \
-        --chmod=D775,F664 "${SRC_PATH}" "${WPE_DESTINATION}"
-  set +x
-
-  if [[ -n ${SCRIPT} || -n ${CACHE_CLEAR} ]]; then
-
-      if [[ -n ${SCRIPT} ]]; then
-        if ! ssh -v -p 22 -i "${WPE_SSHG_KEY_PRIVATE_PATH}" -o StrictHostKeyChecking=no -o ControlPath="$SSH_PATH/ctl/%C" "$WPE_FULL_HOST" "test -s sites/${WPE_ENV_NAME}/${SCRIPT}"; then
-          status=1
-        fi
-
-        if [[ $status -ne 0 && -f ${SCRIPT} ]]; then
-          ssh -v -p 22 -i "${WPE_SSHG_KEY_PRIVATE_PATH}" -o StrictHostKeyChecking=no -o ControlPath="$SSH_PATH/ctl/%C" "$WPE_FULL_HOST" "mkdir -p sites/${WPE_ENV_NAME}/$(dirname "${SCRIPT}")"
-
-          rsync --rsh="ssh -v -p 22 -i ${WPE_SSHG_KEY_PRIVATE_PATH} -o StrictHostKeyChecking=no -o 'ControlPath=$SSH_PATH/ctl/%C'" "${SCRIPT}" "${CICD_VENDOR}+$WPE_SSH_USER:sites/$WPE_ENV_NAME/$(dirname "${SCRIPT}")"
-        fi
-      fi
-
-      if [[ -n ${SCRIPT} ]]; then
-        SCRIPT="&& bash ${SCRIPT}"
-      fi
-
-      ssh -v -p 22 -i "${WPE_SSHG_KEY_PRIVATE_PATH}" -o StrictHostKeyChecking=no -o ControlPath="$SSH_PATH/ctl/%C" "$WPE_FULL_HOST" "cd sites/${WPE_ENV_NAME} ${SCRIPT} ${CACHE_CLEAR}"
-  fi 
-
+close_ssh_connection() {
   #close multiplex connection
   ssh -O exit -o ControlPath="$SSH_PATH/ctl/%C" "$WPE_FULL_HOST"
   echo "closing ssh connection..."
+}
+
+migrate_db_profile() {
+  establish_ssh_connection
+
+  set -x
+  wp migratedb profile "${PROFILE_ID}"
+  set +x
+
+  close_ssh_connection
 }
 
 validate
 setup_env
 setup_ssh_dir
 check_lint
-check_cache
-sync_files
+migrate_db_profile

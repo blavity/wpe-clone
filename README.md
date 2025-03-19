@@ -29,12 +29,10 @@ You can use this image to deploy a site from your local machine.
 ```sh
 # Required. The target WP Engine install name.
 WPE_ENV=yourinstall
+# Required. The WP Migrate DB Pro profile ID to use.
+PROFILE_ID=1
 # Optional. Default values shown.
-REMOTE_PATH=
-SRC_PATH=.
 PHP_LINT=FALSE
-CACHE_CLEAR=TRUE
-SCRIPT=
 FLAGS=-azvr --inplace --exclude='.*'
 ```
 
@@ -52,4 +50,3 @@ export WPE_SSHG_KEY_PRIVATE=`cat ~/.ssh/my_sshg_key_rsa`
     -v $(pwd):/site \
     --workdir=/site \
     wpengine/site-deploy:latest
-```

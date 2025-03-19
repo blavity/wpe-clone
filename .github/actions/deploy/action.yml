@@ -14,20 +14,9 @@ inputs:
   FLAGS:
     description: "Optional flags for the deployment"
     required: false
-  CACHE_CLEAR:
-    description: "Optional WPE Clear cache"
-    required: false
-  SRC_PATH:
-    description: "An optional source directory to deploy other than the root directory that is being versioned."
-    default: "."
-    required: false
-  REMOTE_PATH:
-    description: "An optional destination directory to deploy to other than the WordPress root."
-    default: ""
-    required: false
-  SCRIPT:
-    description: "File containing custom scripts run after the rsync"
-    required: false
+  PROFILE_ID:
+    description: "The WP Migrate DB Pro profile ID to use"
+    required: true
 
 runs:
   using: "docker"
@@ -35,9 +24,17 @@ runs:
   env:
     WPE_SSHG_KEY_PRIVATE: ${{ inputs.WPE_SSHG_KEY_PRIVATE }}
     WPE_ENV: ${{ inputs.WPE_ENV }}
-    REMOTE_PATH: ${{ inputs.REMOTE_PATH }}
-    SRC_PATH: ${{ inputs.SRC_PATH }}
     FLAGS: ${{ inputs.FLAGS }}
     PHP_LINT: ${{ inputs.PHP_LINT }}
-    CACHE_CLEAR: ${{ inputs.CACHE_CLEAR }}
-    SCRIPT: ${{ inputs.SCRIPT }}
+    PROFILE_ID: ${{ inputs.PROFILE_ID }}
+  steps:
+    - name: Validate
+      run: validate
+    - name: Setup Environment
+      run: setup_env
+    - name: Setup SSH
+      run: setup_ssh_dir
+    - name: PHP Lint Check
+      run: check_lint
+    - name: Show Database Migration Profile
+      run: migrate_db_profile
