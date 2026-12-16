@@ -1,0 +1,11 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: wpe-clone
+  description: "Base image to build VCS integrations enabling customers to clone sites at WP Engine"
+  annotations:
+    github.com/project-slug: blavity/wpe-clone
+spec:
+  type: service
+  lifecycle: production
+  owner: engineering
